@@ -108,3 +108,30 @@
 ### Task 5: 게시
 
 - [ ] artifact guide 확인 후 결과 HTML을 비공개 artifact로 게시, 링크 전달.
+
+---
+
+## 추가 작업: 메인 + 밑반찬 (spec §8)
+
+### Task 6: 데이터 — 메인 분리, 밑반찬 추가
+**Files:** Modify `src/data.js`, `test/data.test.mjs`
+- `MENUS` 는 메인 요리 한 가지씩(이름에 ' · ' 없음, 국·찌개 포함). 메뉴 단위 섬유 필수 테스트는 제거(일 단위 규칙으로 이동).
+- `SIDES: Array<{id, name, items:[{id, qty}] /*1일 2인분*/, freezable:boolean, fiber:boolean(계산값), tags:string[] /*'sweet','starch'*/, tip}>`, 16종 이상, 냉동 가능 ≥7, 냉동 가능 반찬은 나물·두부·계란을 쓰지 않음.
+- 테스트: `menu names have no ' · '`, `sides ≥16, freezable ≥7, fiber sides ≥6 (freezable fiber ≥3)`, `freezable sides contain no spinach/bean_sprouts/tofu/egg/chives`, `side items exist & qty>0`, `no carrot`.
+
+### Task 7: 생성기·장보기
+**Files:** Modify `src/planner.js`, `src/shopping.js`, tests
+- `DEFAULT_SETTINGS.sideCount = 2`. 상수 `BATCH = { A: [0,1,2,3], B: [4,5,6] }`.
+- 계획 형태: `{days: string[7], sides: {A: string[], B: string[]}, freeze}`.
+- `eligibleSides(sides, settings) → {A: Side[], B: Side[]}` (제외 재료, 혈당 모드면 starch 제외; B는 freezable만).
+- `sideViolations(sides, settings) → string[]`: 개수 = sideCount, A·B 서로 중복 없음, 묶음마다 섬유 반찬 ≥1, 혈당 모드면 묶음당 sweet ≤1.
+- `generatePlan` 이 메인과 반찬을 함께 표본 추출하고, 점수는 메인+반찬(1일량×일수) 합산. 일 단위 섬유(메인+반찬) 확인.
+- `rerollDay` 는 반찬 유지. `rerollSides(plan, batch, ctx)` 는 메인과 다른 묶음 유지.
+- `buildShoppingList` 에 반찬 재료 포함(`days` 에 묶음 날짜). `buildPrepChecklist` 맨 앞에 `side:A:<id>` / `side:B:<id>` 항목: A "냉장(토–화)", B "식혀서 1회분씩 냉동 → ○요일 밤 냉장 해동".
+- 테스트: sideCount 1/2 → 각 묶음 개수, B 전부 freezable, A∩B=∅, 혈당 모드 starch 반찬 없음, 매일 섬유, rerollDay 후 sides 불변, rerollSides('B') 후 A·days 불변, sideCount 2의 장보기 품목 ≥ sideCount 1(같은 메인 기준) 및 반찬 재료 분량 = 1일량×일수.
+
+### Task 8: 화면
+- 주간 카드: 메인 이름 + "반찬: …" 줄. 이번 주 탭에 반찬 상자 2개(토–화 냉장 / 수–금 냉동) 각각 [반찬 다시].
+- 설정: "끼니당 반찬" 1가지/2가지 선택(바꾸면 반찬만 다시 고름).
+- 저장 형식에 `sides` 없으면 설정은 살리고 식단만 새로.
+- 스모크 테스트에 반찬 상자·설정 변경 시 반찬 개수 반영 추가.
