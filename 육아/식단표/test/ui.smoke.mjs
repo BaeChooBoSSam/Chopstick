@@ -35,8 +35,24 @@ await page.click('.day:nth-of-type(1) .lock');
 await page.click('#regen');
 assert.equal((await names())[0], a2[0], 'locked day kept on regen');
 
+// 반찬: 기본 2가지, 묶음 2개
+const sideLines = () => page.$$eval('.day .sides', (els) => els.map((e) => e.textContent));
+assert.equal((await sideLines()).length, 7);
+assert.ok((await sideLines()).every((t) => t.includes(' · ')), 'two sides per day by default');
+assert.equal((await page.$$('#sideBox .sb')).length, 2, 'two side batches');
+const bBefore = await page.$eval('#sideBox .sb:nth-of-type(2) .sn', (e) => e.textContent);
+const mainsBefore = await names();
+await page.click('#sideBox .sb:nth-of-type(2) button');
+assert.notEqual(await page.$eval('#sideBox .sb:nth-of-type(2) .sn', (e) => e.textContent), bBefore, 'reroll batch B');
+assert.deepEqual(await names(), mainsBefore, 'mains unchanged by side reroll');
+await page.click('[data-tab=settings]');
+await page.selectOption('#sideCount', '1');
+await page.click('[data-tab=week]');
+assert.ok((await sideLines()).every((t) => !t.includes(' · ')), 'one side per day after setting');
+assert.deepEqual(await names(), mainsBefore, 'mains unchanged by side count change');
+
 await page.click('[data-tab=shop]');
-const sec = await page.$$eval('#shop h3', (e) => e.map((x) => x.textContent));
+const sec =await page.$$eval('#shop h3', (e) => e.map((x) => x.textContent));
 assert.ok(sec.some((s) => s.includes('채소')), 'shopping sections');
 if (shots) await page.screenshot({ path: `${shots}/shop.png`, fullPage: true });
 await page.click('#shop input[type=checkbox]');

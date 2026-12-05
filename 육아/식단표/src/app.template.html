@@ -52,6 +52,12 @@ ol#days{list-style:none;margin:0;padding:0}
 .tag.fiber{background:var(--leaf-soft);color:var(--green)}
 .tag.frz{background:var(--squash-soft);color:var(--squash)}
 .tip{margin:6px 0 0;font-size:15px}
+.sides{margin:4px 0 0;font-size:15px;color:var(--green);font-weight:500}
+#sideBox .sb{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+#sideBox .sb:last-child{border-bottom:0}
+#sideBox .sl{font-size:13px;color:var(--muted);display:block}
+#sideBox .sn{font-weight:600}
+#sideBox button{flex:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-size:15px}
 .act{display:flex;gap:8px;margin-top:10px}
 .act button{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:15px}
 .act .lock[aria-pressed=true]{background:var(--squash-soft);color:var(--squash);border-color:var(--squash);font-weight:700}
@@ -94,6 +100,7 @@ nav.tabs button[aria-selected=true]{background:var(--leaf-soft);color:var(--gree
   <p id="msg" role="status"></p>
 
   <section id="week" class="on" aria-label="이번 주 식단">
+    <div class="box" id="sideBox" aria-label="주말에 만들어 둘 반찬"></div>
     <ol id="days"></ol>
     <div class="box">
       <p><b>섬유</b> 표시는 식이섬유가 많은 재료(잡곡 말고)가 들어간 메뉴예요. 물을 충분히 드세요. 철분제를 드시면서 변비가 심하면 진료 때 상의하세요.</p>
@@ -110,7 +117,7 @@ nav.tabs button[aria-selected=true]{background:var(--leaf-soft);color:var(--gree
 
   <section id="prep" aria-label="주말 준비">
     <h2>장 본 날 할 일</h2>
-    <p class="note">냉장 1~3일이 지나는 고기·생선·잎채소는 장 본 날 바로 소분해 냉동해 두세요(미국 농무부 보관 기준).</p>
+    <p class="note">반찬은 장 본 날 두 묶음으로 만들어요. 만든 반찬은 냉장 3~4일까지라, 뒤쪽 묶음은 바로 냉동했다가 전날 밤 해동해요. 냉장 1~3일이 지나는 고기·생선·잎채소도 장 본 날 소분해 냉동해 두세요(미국 농무부 보관 기준).</p>
     <ul class="chk" id="prepList"></ul>
   </section>
 
@@ -119,6 +126,9 @@ nav.tabs button[aria-selected=true]{background:var(--leaf-soft);color:var(--gree
     <div class="field"><b>장 보는 날</b>
       <select id="shopDay" aria-label="장 보는 날"></select>
       <p class="note">이 요일 저녁부터 7일치를 짜요.</p></div>
+    <div class="field"><b>끼니당 반찬</b>
+      <select id="sideCount" aria-label="끼니당 반찬 가짓수"><option value="1">1가지</option><option value="2">2가지</option></select>
+      <p class="note">평일엔 메인만 만들고, 반찬은 장 본 날 만들어 둔 걸 먹어요. 2가지면 주말에 반찬 4종, 1가지면 2종을 만들어요.</p></div>
     <div class="field"><b>빼고 싶은 재료</b>
       <div class="chips" id="chips"></div>
       <div class="row"><select id="exSel" aria-label="뺄 재료 고르기"></select><button class="btn2" id="exAdd" type="button">추가</button></div>
@@ -140,6 +150,7 @@ nav.tabs button[aria-selected=true]{background:var(--leaf-soft);color:var(--gree
 
 const KEY = 'dinnerPlanner.v1';
 const byId = Object.fromEntries(MENUS.map((m) => [m.id, m]));
+const sideById = Object.fromEntries(SIDES.map((x) => [x.id, x]));
 const PROTEIN = { pork: '돼지', beef: '소', chicken: '닭', duck: '훈제오리', tofu: '두부', egg: '계란', fish: '생선' };
 const DAYN = ['일', '월', '화', '수', '목', '금', '토'];
 const NAME = (id) => (INGREDIENTS[id] ? INGREDIENTS[id].name : id === 'carrot' ? '당근' : id);
@@ -155,19 +166,25 @@ function nextShopDate(shopDay) {
   return ymd(d);
 }
 function newRng() { return mulberry32((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0); }
-function ctx() { return { menus: MENUS, ingredients: INGREDIENTS, settings: S.settings, rng: newRng() }; }
+function ctx() { return { menus: MENUS, sides: SIDES, ingredients: INGREDIENTS, settings: S.settings, rng: newRng() }; }
 
 function valid(s) {
   return s && s.v === 1 && s.settings && Array.isArray(s.settings.exclude) && s.plan && Array.isArray(s.plan.days)
     && s.plan.days.length === 7 && s.plan.days.every((d) => byId[d]) && Array.isArray(s.plan.freeze)
+    && s.plan.sides && ['A', 'B'].every((b) => Array.isArray(s.plan.sides[b]) && s.plan.sides[b].every((x) => sideById[x]))
     && Array.isArray(s.locked) && s.locked.length === 7 && typeof s.plan.start === 'string';
 }
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (valid(s)) { s.settings = { ...DEFAULT_SETTINGS, ...s.settings }; s.checks ||= {}; return s; } } catch (e) { /* 깨진 저장값은 새로 시작 */ }
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (valid(s)) { s.settings = { ...DEFAULT_SETTINGS, ...s.settings }; s.checks ||= {}; return s; }
+    if (s && s.settings && Array.isArray(s.settings.exclude)) kept = { ...DEFAULT_SETTINGS, ...s.settings }; // 예전 형식: 설정만 살림
+  } catch (e) { /* 깨진 저장값은 새로 시작 */ }
   return null;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 불가 환경 */ } }
 
+let kept = null;
 let S = load();
 let fresh = new Set();
 function regenerate() {
@@ -180,7 +197,7 @@ function regenerate() {
   return true;
 }
 if (!S) {
-  S = { v: 1, settings: { ...DEFAULT_SETTINGS, exclude: [...DEFAULT_SETTINGS.exclude] }, plan: { days: [], freeze: [], start: '' }, locked: Array(7).fill(null), checks: {}, tab: 'week' };
+  S = { v: 1, settings: kept || { ...DEFAULT_SETTINGS, exclude: [...DEFAULT_SETTINGS.exclude] }, plan: { days: [], sides: { A: [], B: [] }, freeze: [], start: '' }, locked: Array(7).fill(null), checks: {}, tab: 'week' };
   S.plan.days = Array(7).fill(MENUS[0].id); // regenerate가 바로 채움
   regenerate();
   save();
@@ -193,20 +210,26 @@ function renderWeek() {
   $('#sub').textContent = `2인분 · ${sd.getMonth() + 1}/${sd.getDate()}(${DAYN[sd.getDay()]}) 장 보는 날부터 7일`;
   $('#days').innerHTML = S.plan.days.map((id, i) => {
     const m = byId[id]; const d = dateOf(i); const locked = !!S.locked[i];
-    const fiber = m.items.some((it) => it.id !== 'rice_mixed' && INGREDIENTS[it.id].fiber);
+    const sd = sidesOf(i);
+    const fiber = m.items.some((it) => it.id !== 'rice_mixed' && INGREDIENTS[it.id].fiber) || sd.some((x) => sideById[x].fiber);
     const frz = S.plan.freeze.some((f) => f.day === i);
     return `<li class="day${locked ? ' locked' : ''}${fresh.has(i) ? ' new' : ''}">
       <div class="dl"><b>${DAYN[d.getDay()]}</b><span>${d.getMonth() + 1}/${d.getDate()}</span></div>
       <div><p class="menu">${esc(m.name)}</p>
       <p class="meta"><span>${PROTEIN[m.protein]} · ${m.minutes}분</span>${fiber ? '<span class="tag fiber">섬유</span>' : ''}${frz ? '<span class="tag frz">냉동해 둔 재료</span>' : ''}</p>
+      <p class="sides">반찬: ${esc(sd.map((x) => sideById[x].name).join(' · '))}${BATCH.B.includes(i) ? ' (해동)' : ''}</p>
       <p class="tip">${esc(m.tip)}</p>
       <div class="act"><button type="button" class="lock" data-i="${i}" aria-pressed="${locked}">${locked ? '고정됨' : '고정'}</button>
       <button type="button" class="reroll" data-i="${i}" ${locked ? 'disabled' : ''}>이 날만 다시</button></div></div></li>`;
   }).join('');
   fresh = new Set();
+  const lab = (b) => { const d = BATCH[b]; return `${DAYN[dateOf(d[0]).getDay()]}~${DAYN[dateOf(d[d.length - 1]).getDay()]}`; };
+  const thaw = DAYN[dateOf(BATCH.A[BATCH.A.length - 1]).getDay()];
+  $('#sideBox').innerHTML = ['A', 'B'].map((b) => `<div class="sb"><div><span class="sl">${lab(b)} 반찬 · ${b === 'A' ? '장 본 날 만들어 냉장' : `만들어 냉동 → ${thaw}요일 밤 해동`}</span><span class="sn">${esc(S.plan.sides[b].map((x) => sideById[x].name).join(' · '))}</span></div><button type="button" data-b="${b}">반찬 다시</button></div>`).join('');
 }
+function sidesOf(i) { return S.plan.sides[BATCH.A.includes(i) ? 'A' : 'B']; }
 function dayList(days) { return days.map((i) => DAYN[dateOf(i).getDay()]).join('·'); }
-function shopping() { return buildShoppingList(S.plan, byId, INGREDIENTS, { fruit: S.settings.fruit }); }
+function shopping() { return buildShoppingList(S.plan, byId, sideById, INGREDIENTS, { fruit: S.settings.fruit }); }
 function renderShop() {
   const l = shopping();
   const n = l.sections.reduce((a, s) => a + s.items.length, 0);
@@ -218,7 +241,7 @@ function renderShop() {
   $('#staples').textContent = l.staples.join(', ');
 }
 function renderPrep() {
-  const c = buildPrepChecklist(S.plan, byId, INGREDIENTS, S.settings.shopDay);
+  const c = buildPrepChecklist(S.plan, byId, sideById, INGREDIENTS, S.settings.shopDay);
   $('#prepList').innerHTML = c.map((x) => `<li><label><input type="checkbox" data-k="${esc(x.id)}" ${S.checks[x.id] ? 'checked' : ''}><span class="nm">${esc(x.text)}</span></label></li>`).join('');
 }
 function renderSettings() {
@@ -230,6 +253,7 @@ function renderSettings() {
     .sort((a, b) => a[1].name.localeCompare(b[1].name, 'ko'));
   $('#exSel').innerHTML = opts.map(([id, g]) => `<option value="${id}">${esc(g.name)}</option>`).join('');
   for (const k of ['bloodSugar', 'fish', 'fruit']) $('#' + k).checked = !!S.settings[k];
+  $('#sideCount').value = String(S.settings.sideCount);
 }
 function setTab(t) {
   S.tab = t;
@@ -254,10 +278,24 @@ $('#days').addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset && t.dataset.k) { S.checks[t.dataset.k] = t.checked; save(); return; }
-  if (t.id === 'shopDay') { S.settings.shopDay = Number(t.value); S.plan.start = nextShopDate(S.settings.shopDay); }
+  if (t.id === 'sideCount') {
+    const prev = S.settings.sideCount;
+    S.settings.sideCount = Number(t.value);
+    const p = generatePlan({ ...ctx(), locked: S.plan.days, tries: 1500 }); // 메인은 그대로, 반찬만 다시
+    if (!p) { S.settings.sideCount = prev; say('이 설정으로 반찬을 고르지 못했어요. 빼는 재료를 줄여 보세요.'); renderSettings(); return; }
+    S.plan = { ...p, start: S.plan.start }; say('');
+  }
+  else if (t.id === 'shopDay') { S.settings.shopDay = Number(t.value); S.plan.start = nextShopDate(S.settings.shopDay); }
   else if (['bloodSugar', 'fish', 'fruit'].includes(t.id)) { S.settings[t.id] = t.checked; if (t.id !== 'fruit') say("설정이 바뀌었어요. '새 식단 짜기'를 누르면 반영돼요."); }
   else return;
   save(); renderAll();
+});
+$('#sideBox').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-b]'); if (!b) return;
+  const p = rerollSides(S.plan, b.dataset.b, ctx());
+  if (!p) { say('다른 반찬 조합을 못 찾았어요.'); return; }
+  S.plan = { ...p, start: S.plan.start }; say('');
+  save(); renderWeek(); renderShop(); renderPrep();
 });
 $('#exAdd').addEventListener('click', () => {
   const id = $('#exSel').value; if (!id) return;
