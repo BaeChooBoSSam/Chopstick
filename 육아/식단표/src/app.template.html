@@ -34,6 +34,20 @@ h1{font:700 32px/1.1 var(--fd);margin:0;text-wrap:balance}
 button{font:inherit;cursor:pointer;border-radius:12px;min-height:44px;padding:0 16px}
 button:focus-visible,input:focus-visible,select:focus-visible,label:focus-within{outline:2px solid var(--squash);outline-offset:2px}
 #regen{background:#ffd9a6;color:#3a2405;border:0;font-weight:700}
+#budgetBar{margin:14px 0 0;padding:12px 14px;border-radius:14px;background:var(--leaf-soft)}
+#budgetBar .bt{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+#budgetBar .amt{font:700 24px/1.2 var(--fd);font-variant-numeric:tabular-nums;color:var(--green)}
+#budgetBar .of{color:var(--muted);font-size:15px}
+#budgetBar .meter{height:8px;border-radius:99px;background:var(--bg);margin:8px 0 6px;overflow:hidden}
+#budgetBar .meter i{display:block;height:100%;background:var(--green);border-radius:99px}
+#budgetBar .bn{margin:0;font-size:13px;color:var(--muted)}
+#budgetBar.over{background:var(--tomato-soft)}#budgetBar.over .amt{color:var(--tomato)}#budgetBar.over .meter i{background:var(--tomato)}
+ul.chk li.it{display:flex;align-items:flex-start;gap:8px}
+ul.chk li.it label{flex:1}
+.pr{flex:none;text-align:right;padding-top:8px;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.pe{min-height:36px;padding:0 10px;border:1px dashed var(--line);background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;font-size:15px;border-radius:10px}
+.src{font-size:13px;color:var(--muted)}.src.est{color:var(--squash)}.src.mine{color:var(--green);font-weight:700}
+.pin{width:7.5em;font:inherit;font-size:16px;min-height:40px;border:1px solid var(--green);border-radius:10px;padding:0 8px;background:var(--bg);color:var(--ink);text-align:right}
 #msg{margin:12px 0 0;padding:10px 14px;border-radius:12px;background:var(--tomato-soft);color:var(--tomato);font-size:15px}
 #msg:empty{display:none}
 section{display:none;padding-block:16px 8px}section.on{display:block}
@@ -97,6 +111,7 @@ nav.tabs button[aria-selected=true]{background:var(--leaf-soft);color:var(--gree
   <button id="regen" type="button">새 식단 짜기</button>
 </div></header>
 <main class="col">
+  <div id="budgetBar" aria-live="polite"></div>
   <p id="msg" role="status"></p>
 
   <section id="week" class="on" aria-label="이번 주 식단">
@@ -110,7 +125,7 @@ nav.tabs button[aria-selected=true]{background:var(--leaf-soft);color:var(--gree
 
   <section id="shop" aria-label="장보기">
     <div class="row" style="justify-content:space-between"><h2 id="shopTitle">장보기</h2><button class="btn2" id="copy" type="button">목록 복사</button></div>
-    <p class="note">7일치 2인분을 합쳐 사는 단위로 올림했어요. 괄호 안은 쓰는 요일이에요.</p>
+    <p class="note">7일치 2인분을 합쳐 사는 단위로 올림했어요. 괄호 안은 쓰는 요일이에요. 가격을 누르면 실제 가격으로 고칠 수 있고, 고친 가격은 다음 주에도 기억해요. <b>추정</b>은 공공 자료를 찾지 못해 넣은 값이에요.</p>
     <div id="shopList"></div>
     <div class="box"><p><b>집에 있는지 확인</b></p><p id="staples"></p></div>
   </section>
@@ -126,6 +141,9 @@ nav.tabs button[aria-selected=true]{background:var(--leaf-soft);color:var(--gree
     <div class="field"><b>장 보는 날</b>
       <select id="shopDay" aria-label="장 보는 날"></select>
       <p class="note">이 요일 저녁부터 7일치를 짜요.</p></div>
+    <div class="field"><b>1주일 장보기 예산</b>
+      <div class="row"><input id="budget" class="pin" type="number" inputmode="numeric" min="0" step="5000" aria-label="1주일 예산(원)" style="width:9em"><span>원</span></div>
+      <p class="note">식단을 짤 때 예상 금액이 예산 안에 드는 조합을 골라요. 집에 있는 양념은 계산에서 빠져요.</p></div>
     <div class="field"><b>끼니당 반찬</b>
       <select id="sideCount" aria-label="끼니당 반찬 가짓수"><option value="1">1가지</option><option value="2">2가지</option></select>
       <p class="note">평일엔 메인만 만들고, 반찬은 장 본 날 만들어 둔 걸 먹어요. 2가지면 주말에 반찬 4종, 1가지면 2종을 만들어요.</p></div>
@@ -166,7 +184,7 @@ function nextShopDate(shopDay) {
   return ymd(d);
 }
 function newRng() { return mulberry32((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0); }
-function ctx() { return { menus: MENUS, sides: SIDES, ingredients: INGREDIENTS, settings: S.settings, rng: newRng() }; }
+function ctx() { return { menus: MENUS, sides: SIDES, ingredients: INGREDIENTS, settings: S.settings, prices: S.prices, rng: newRng() }; }
 
 function valid(s) {
   return s && s.v === 1 && s.settings && Array.isArray(s.settings.exclude) && s.plan && Array.isArray(s.plan.days)
@@ -177,14 +195,15 @@ function valid(s) {
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (valid(s)) { s.settings = { ...DEFAULT_SETTINGS, ...s.settings }; s.checks ||= {}; return s; }
-    if (s && s.settings && Array.isArray(s.settings.exclude)) kept = { ...DEFAULT_SETTINGS, ...s.settings }; // 예전 형식: 설정만 살림
+    if (valid(s)) { s.settings = { ...DEFAULT_SETTINGS, ...s.settings }; s.checks ||= {}; s.prices = s.prices && typeof s.prices === 'object' ? s.prices : {}; return s; }
+    if (s && s.settings && Array.isArray(s.settings.exclude)) { kept = { ...DEFAULT_SETTINGS, ...s.settings }; keptPrices = s.prices || {}; } // 예전 형식: 설정·가격만 살림
   } catch (e) { /* 깨진 저장값은 새로 시작 */ }
   return null;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 불가 환경 */ } }
 
 let kept = null;
+let keptPrices = {};
 let S = load();
 let fresh = new Set();
 function regenerate() {
@@ -197,7 +216,7 @@ function regenerate() {
   return true;
 }
 if (!S) {
-  S = { v: 1, settings: kept || { ...DEFAULT_SETTINGS, exclude: [...DEFAULT_SETTINGS.exclude] }, plan: { days: [], sides: { A: [], B: [] }, freeze: [], start: '' }, locked: Array(7).fill(null), checks: {}, tab: 'week' };
+  S = { v: 1, settings: kept || { ...DEFAULT_SETTINGS, exclude: [...DEFAULT_SETTINGS.exclude] }, plan: { days: [], sides: { A: [], B: [] }, freeze: [], start: '' }, locked: Array(7).fill(null), checks: {}, prices: keptPrices, tab: 'week' };
   S.plan.days = Array(7).fill(MENUS[0].id); // regenerate가 바로 채움
   regenerate();
   save();
@@ -229,16 +248,29 @@ function renderWeek() {
 }
 function sidesOf(i) { return S.plan.sides[BATCH.A.includes(i) ? 'A' : 'B']; }
 function dayList(days) { return days.map((i) => DAYN[dateOf(i).getDay()]).join('·'); }
-function shopping() { return buildShoppingList(S.plan, byId, sideById, INGREDIENTS, { fruit: S.settings.fruit }); }
+function shopping() { return buildShoppingList(S.plan, byId, sideById, INGREDIENTS, { fruit: S.settings.fruit, prices: S.prices }); }
+const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
+function renderBudget() {
+  const total = shopping().total; const b = S.settings.budget || 0; const over = b > 0 && total > b;
+  const est = shopping().sections.flatMap((x) => x.items).filter((i) => i.priceSrc === 'est').length;
+  const bar = $('#budgetBar');
+  bar.classList.toggle('over', over);
+  bar.innerHTML = `<div class="bt"><span>예상 장보기</span><b class="amt">${won(total)}</b><span class="of">/ 예산 ${won(b)}</span></div>
+    <div class="meter"><i style="width:${b ? Math.min(100, (total / b) * 100).toFixed(1) : 0}%"></i></div>
+    <p class="bn">${over ? `예산보다 ${won(total - b)} 많아요. '새 식단 짜기'를 누르거나 반찬을 1가지로 줄여 보세요. ` : ''}${est ? `추정 가격 ${est}가지 포함 · 장 본 뒤 실제 가격으로 고치면 정확해져요.` : '모든 가격이 공공 자료나 직접 입력한 값이에요.'}</p>`;
+}
 function renderShop() {
   const l = shopping();
   const n = l.sections.reduce((a, s) => a + s.items.length, 0);
   $('#shopTitle').textContent = `장보기 ${n}가지`;
   $('#shopList').innerHTML = l.sections.map((s) => `<h3>${esc(s.section)}</h3><ul class="chk">${s.items.map((it) => {
     const k = 'shop:' + it.id;
-    return `<li><label><input type="checkbox" data-k="${k}" ${S.checks[k] ? 'checked' : ''}><span class="nm">${esc(it.name)}<span class="use">${it.days.length ? '(' + dayList(it.days) + ') ' : ''}${esc(it.useText)}</span></span><span class="amt">${esc(it.amountText)}</span></label></li>`;
+    const srcLabel = { kamis: '공공 평균', est: '추정', mine: '내 가격' }[it.priceSrc];
+    return `<li class="it"><label><input type="checkbox" data-k="${k}" ${S.checks[k] ? 'checked' : ''}><span class="nm">${esc(it.name)} <b class="amt">${esc(it.amountText)}</b><span class="use">${it.days.length ? '(' + dayList(it.days) + ') ' : ''}${esc(it.useText)}</span></span></label>
+      <div class="pr"><button type="button" class="pe" data-id="${esc(it.id)}" data-unit="${esc(it.priceUnit)}" data-price="${it.unitPrice}" title="${esc(it.priceNote)}">${won(it.cost)}</button><span class="src ${it.priceSrc}">${srcLabel}</span></div></li>`;
   }).join('')}</ul>`).join('');
   $('#staples').textContent = l.staples.join(', ');
+  renderBudget();
 }
 function renderPrep() {
   const c = buildPrepChecklist(S.plan, byId, sideById, INGREDIENTS, S.settings.shopDay);
@@ -254,6 +286,7 @@ function renderSettings() {
   $('#exSel').innerHTML = opts.map(([id, g]) => `<option value="${id}">${esc(g.name)}</option>`).join('');
   for (const k of ['bloodSugar', 'fish', 'fruit']) $('#' + k).checked = !!S.settings[k];
   $('#sideCount').value = String(S.settings.sideCount);
+  $('#budget').value = String(S.settings.budget || '');
 }
 function setTab(t) {
   S.tab = t;
@@ -285,6 +318,11 @@ document.addEventListener('change', (e) => {
     if (!p) { S.settings.sideCount = prev; say('이 설정으로 반찬을 고르지 못했어요. 빼는 재료를 줄여 보세요.'); renderSettings(); return; }
     S.plan = { ...p, start: S.plan.start }; say('');
   }
+  else if (t.id === 'budget') {
+    const v = Math.round(Number(t.value));
+    if (!(v > 0)) { renderSettings(); return; }
+    S.settings.budget = v; say("예산이 바뀌었어요. '새 식단 짜기'를 누르면 예산에 맞춰 다시 짜요.");
+  }
   else if (t.id === 'shopDay') { S.settings.shopDay = Number(t.value); S.plan.start = nextShopDate(S.settings.shopDay); }
   else if (['bloodSugar', 'fish', 'fruit'].includes(t.id)) { S.settings[t.id] = t.checked; if (t.id !== 'fruit') say("설정이 바뀌었어요. '새 식단 짜기'를 누르면 반영돼요."); }
   else return;
@@ -296,6 +334,21 @@ $('#sideBox').addEventListener('click', (e) => {
   if (!p) { say('다른 반찬 조합을 못 찾았어요.'); return; }
   S.plan = { ...p, start: S.plan.start }; say('');
   save(); renderWeek(); renderShop(); renderPrep();
+});
+$('#shopList').addEventListener('click', (e) => {
+  const b = e.target.closest('.pe'); if (!b) return;
+  const id = b.dataset.id;
+  const wrap = b.parentElement;
+  wrap.innerHTML = `<input class="pin" type="number" inputmode="numeric" min="0" step="10" value="${b.dataset.price}" aria-label="${esc(b.dataset.unit)}당 가격(원), 비우면 기본값"><span class="src">${esc(b.dataset.unit)}당 가격</span>`;
+  const inp = wrap.querySelector('input'); inp.focus(); inp.select();
+  let done = false;
+  const commit = (keep) => {
+    if (done) return; done = true;
+    if (keep) { const v = inp.value.trim(); if (v === '') delete S.prices[id]; else if (Number(v) >= 0) S.prices[id] = Math.round(Number(v)); save(); }
+    renderShop();
+  };
+  inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') commit(true); if (ev.key === 'Escape') commit(false); });
+  inp.addEventListener('blur', () => commit(true));
 });
 $('#exAdd').addEventListener('click', () => {
   const id = $('#exSel').value; if (!id) return;

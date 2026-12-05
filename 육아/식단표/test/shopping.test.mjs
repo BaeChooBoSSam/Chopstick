@@ -68,3 +68,12 @@ test('prep checklist starts with side cooking: A fridge, B freeze then thaw on d
   assert.match(c[0].text, /시금치나물.*냉장/);
   assert.match(c[2].text, /느타리버섯볶음.*냉동.*화요일 밤/);
 });
+
+test('items carry unitPrice, cost, priceSrc (mine when overridden); total matches', () => {
+  const l = buildShoppingList(plan, byId, sideById, INGREDIENTS, { fruit: false, prices: { zucchini: 2000 } });
+  const z = find(l, 'zucchini');
+  assert.equal(z.unitPrice, 2000); assert.equal(z.cost, 4000); assert.equal(z.priceSrc, 'mine');
+  const c = find(l, 'cabbage');
+  assert.equal(c.priceSrc, INGREDIENTS.cabbage.priceSrc); assert.equal(c.cost, c.buyCount * INGREDIENTS.cabbage.price);
+  assert.equal(l.total, l.sections.flatMap((s) => s.items).reduce((a, i) => a + i.cost, 0));
+});

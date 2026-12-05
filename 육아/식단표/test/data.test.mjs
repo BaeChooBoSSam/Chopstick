@@ -80,3 +80,11 @@ test('ingredient fields valid', () => {
   }
   for (const f of FRUITS) assert.equal(INGREDIENTS[f].section, '과일');
 });
+test('every buyable ingredient has a price, source and note', () => {
+  for (const [id, g] of Object.entries(INGREDIENTS)) {
+    if (g.staple) continue;
+    assert.ok(Number.isFinite(g.price) && g.price > 0, `${id} price`);
+    assert.ok(['kamis', 'est'].includes(g.priceSrc), `${id} src`);
+    assert.ok(typeof g.priceNote === 'string' && g.priceNote.length > 0, `${id} note`);
+  }
+});

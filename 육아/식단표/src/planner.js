@@ -1,5 +1,6 @@
+import { FRUITS, FRUIT_QTY } from './data.js';
 // 7일 저녁 식단 생성기. 재료 중복(구매 단위 최소화)과 섬유 재료 다양성을 점수로 삼는다.
-export const DEFAULT_SETTINGS = { shopDay: 6, exclude: ['carrot'], bloodSugar: true, fish: true, fruit: true, sideCount: 2 };
+export const DEFAULT_SETTINGS = { shopDay: 6, exclude: ['carrot'], bloodSugar: true, fish: true, fruit: true, sideCount: 2, budget: 100000 };
 // 밑반찬 묶음: A는 장본 날 만들어 냉장(1~4일차), B는 만들어 바로 냉동 → 4일차 밤 해동(5~7일차)
 export const BATCH = { A: [0, 1, 2, 3], B: [4, 5, 6] };
 const DAYS = 7;
@@ -76,6 +77,16 @@ function totals(plan, byId, sideById, ingredients) {
   return t;
 }
 
+// 예상 장보기 금액(원): 사는 단위로 올림한 개수 × 단가. prices 는 사용자가 고친 단가.
+export function costOf(plan, byId, sideById, ingredients, prices = {}, fruit = false) {
+  const unit = (id) => prices[id] ?? ingredients[id].price ?? 0;
+  let c = 0;
+  for (const [id, q] of Object.entries(totals(plan, byId, sideById, ingredients)))
+    if (id !== 'rice_mixed') c += Math.ceil(q / ingredients[id].unitSize - 1e-9) * unit(id);
+  if (fruit) for (const f of FRUITS) c += FRUIT_QTY[f] * unit(f);
+  return Math.round(c);
+}
+
 // 날마다 메인 또는 그날 먹는 반찬에 섬유 재료가 있는지
 function everyDayFiber(plan, byId, sideById, ingredients) {
   return plan.days.every((id, d) => byId[id].items.some((i) => i.id !== 'rice_mixed' && ingredients[i.id].fiber)
@@ -129,7 +140,7 @@ function pickSides(pool, settings, rng, keep = {}) {
   return { A, B };
 }
 
-export function generatePlan({ menus, sides = [], ingredients, settings, rng, locked = null, avoid = [], keepSides = null, tries = 4000 }) {
+export function generatePlan({ menus, sides = [], ingredients, settings, rng, prices = {}, locked = null, avoid = [], keepSides = null, tries = 4000 }) {
   const byId = Object.fromEntries(menus.map((m) => [m.id, m]));
   const sideById = Object.fromEntries(sides.map((x) => [x.id, x]));
   const sidePool = eligibleSides(sides, settings);
@@ -154,12 +165,21 @@ export function generatePlan({ menus, sides = [], ingredients, settings, rng, lo
     const plan = { days, sides: sd };
     if (!everyDayFiber(plan, byId, sideById, ingredients)) continue;
     const fz = freezeList(days, byId, ingredients);
-    found.push({ ...plan, freeze: fz, s: score(plan, byId, sideById, ingredients) - 0.3 * fz.length });
+    const cost = costOf(plan, byId, sideById, ingredients, prices, settings.fruit);
+    found.push({ ...plan, freeze: fz, cost, s: score(plan, byId, sideById, ingredients) - 0.3 * fz.length });
   }
   if (!found.length) return null;
-  found.sort((x, y) => y.s - x.s);
-  const pick = found[Math.floor(rng() * Math.min(5, found.length))];
-  return { days: pick.days, sides: pick.sides, freeze: pick.freeze };
+  const budget = settings.budget || Infinity;
+  const within = found.filter((x) => x.cost <= budget);
+  let pick;
+  if (within.length) {
+    within.sort((x, y) => y.s - x.s);
+    pick = within[Math.floor(rng() * Math.min(5, within.length))];
+  } else {
+    found.sort((x, y) => x.cost - y.cost); // 예산 안 조합이 없으면 가장 싼 것
+    pick = found[0];
+  }
+  return { days: pick.days, sides: pick.sides, freeze: pick.freeze, cost: pick.cost, overBudget: pick.cost > budget };
 }
 
 export function rerollDay(plan, dayIndex, c) {
@@ -180,8 +200,10 @@ export function rerollSides(plan, batch, c) {
     if (sd[batch].join() === old) continue;
     const cand = { ...plan, sides: sd };
     if (sideViolations(sd, sideById, c.settings).length || !everyDayFiber(cand, byId, sideById, c.ingredients)) continue;
-    const s = score(cand, byId, sideById, c.ingredients) + c.rng();
-    if (!best || s > best.s) best = { s, cand };
+    const cost = costOf(cand, byId, sideById, c.ingredients, c.prices || {}, c.settings.fruit);
+    const over = cost > (c.settings.budget || Infinity);
+    const s = score(cand, byId, sideById, c.ingredients) + c.rng() - (over ? 1000 + cost / 1000 : 0);
+    if (!best || s > best.s) best = { s, cand, cost, over };
   }
-  return best ? { days: plan.days, sides: best.cand.sides, freeze: plan.freeze } : null;
+  return best ? { days: plan.days, sides: best.cand.sides, freeze: plan.freeze, cost: best.cost, overBudget: best.over } : null;
 }

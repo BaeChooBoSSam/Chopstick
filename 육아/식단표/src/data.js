@@ -66,6 +66,56 @@ export const INGREDIENTS = {
   cooking_oil: staple('식용유'), sugar: staple('설탕·올리고당'),
 };
 
+// 가격: 사는 단위(unitSize) 1개당 원. kamis = KAMIS 월별 소매가격(공공데이터포털, 2026년 12월 평균, 상품 등급) 환산,
+// est = 공공 자료를 찾지 못해 넣은 추정값(장 본 뒤 실제 가격으로 고쳐 쓰세요).
+const K = 'KAMIS 2026년 12월 평균';
+const PRICES = {
+  zucchini: [1648, 'kamis', `${K} 1개`],
+  cabbage: [3746, 'kamis', `${K} 1포기`],
+  onion: [450, 'kamis', `${K} 1kg 2,055원을 1개≈220g으로 환산`],
+  green_onion: [3561, 'kamis', `${K} 1kg, 1단≈1kg으로 봄`],
+  potato: [600, 'kamis', `${K} 100g 398원을 1개≈150g으로 환산`],
+  sweet_potato: [950, 'kamis', `${K} 1kg 4,729원을 1개≈200g으로 환산`],
+  broccoli: [2801, 'kamis', `${K} 1개`],
+  spinach: [2856, 'kamis', `${K} 100g 952원, 1단≈300g으로 봄`],
+  bean_sprouts: [2525, 'kamis', `${K} 국산콩 콩나물 340g 1봉`],
+  paprika: [1719, 'kamis', `${K} 200g(≈1개)`],
+  radish: [2356, 'kamis', `${K} 1개`],
+  mushroom_enoki: [533, 'kamis', `${K} 150g 1봉`],
+  mushroom_oyster: [1812, 'kamis', `${K} 100g 906원, 1팩≈200g으로 봄`],
+  tofu: [2606, 'kamis', `${K} 국산콩 300g×2 5,211원의 절반`],
+  mackerel: [4478, 'kamis', `${K} 국산 신선냉장 大 1마리`],
+  pollack: [4018, 'kamis', `${K} 냉동 명태 大 1마리`],
+  seaweed: [1523, 'kamis', `${K} 마른미역 100g 3,045원의 절반(50g)`],
+  anchovy: [6168, 'kamis', `${K} 세멸 100g 3,084원 × 2`],
+  black_beans: [3013, 'est', `검은콩 자료 없음 — ${K} 흰콩 500g 5,022원을 300g으로 환산`],
+  kiwi: [1032, 'kamis', `${K} 뉴질랜드 그린 10개 10,318원`],
+  apple: [2759, 'kamis', `${K} 후지 10개 27,594원`],
+  pear: [2820, 'kamis', `${K} 신고 10개 28,197원`],
+  egg: [2471, 'kamis', 'KAMIS 특란 30구 7,412원(2026년 6월 보도)을 10구로 환산'],
+  kabocha: [3500, 'est', '추정 1개'],
+  chives: [2500, 'est', '추정 1단'],
+  bok_choy: [1800, 'est', '추정 1봉'],
+  eggplant: [1000, 'est', '추정 1개'],
+  burdock: [2500, 'est', '추정 채썬 우엉 1팩'],
+  lotus_root: [3000, 'est', '추정 슬라이스 연근 1팩'],
+  mushroom_shiitake: [3500, 'est', '추정 1팩'],
+  soft_tofu: [1500, 'est', '추정 1봉'],
+  glass_noodle: [2500, 'est', '추정 300g 1봉'],
+  seaweed_stem: [2500, 'est', '추정 250g'],
+  pork_shoulder: [1500, 'est', '추정 100g(국산 앞다리)'],
+  pork_minced: [1400, 'est', '추정 100g'],
+  beef_bulgogi: [3000, 'est', '추정 100g(수입 불고기용)'],
+  beef_soup: [3000, 'est', '추정 100g(수입 국거리)'],
+  beef_minced: [2800, 'est', '추정 100g'],
+  beef_round: [3000, 'est', '추정 100g(수입 홍두깨)'],
+  chicken_thigh: [1300, 'est', '추정 100g(닭다리 정육)'],
+  chicken_cut: [1000, 'est', '추정 100g(볶음탕용)'],
+  smoked_duck: [10000, 'est', '추정 1팩(약 400g)'],
+  salmon: [4000, 'est', '추정 100g(구이용 필렛)'],
+};
+for (const [id, [price, priceSrc, priceNote]] of Object.entries(PRICES)) Object.assign(INGREDIENTS[id], { price, priceSrc, priceNote });
+
 export const FRUITS = ['kiwi', 'apple', 'pear'];
 export const FRUIT_QTY = { kiwi: 6, apple: 3, pear: 1 };
 

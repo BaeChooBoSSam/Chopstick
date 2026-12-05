@@ -13,7 +13,7 @@ function amountText(g, buyCount) {
   return g.unit === 'g' ? `${buyCount * g.unitSize}g` : `${buyCount}${g.unitLabel}`;
 }
 
-export function buildShoppingList(plan, byId, sideById, ingredients, { fruit }) {
+export function buildShoppingList(plan, byId, sideById, ingredients, { fruit, prices = {} }) {
   const acc = {};
   const staples = new Set();
   const add = (items, k, days) => {
@@ -36,10 +36,13 @@ export function buildShoppingList(plan, byId, sideById, ingredients, { fruit }) 
       .map(([id, a]) => {
         const g = ingredients[id];
         const buyCount = Math.ceil(a.qty / g.unitSize - 1e-9);
-        return { id, name: g.name, qty: Math.round(a.qty * 100) / 100, buyCount, unitLabel: g.unitLabel, amountText: amountText(g, buyCount), useText: g.section === '과일' ? '' : g.unit === 'g' ? `${fmt(a.qty)}g 사용` : `${fmt(a.qty)}${g.unit} 사용`, days: a.days };
+        const mine = prices[id] != null;
+        const unitPrice = mine ? prices[id] : g.price;
+        return { unitPrice, cost: Math.round(buyCount * unitPrice), priceSrc: mine ? 'mine' : g.priceSrc, priceNote: g.priceNote, priceUnit: g.unit === 'g' ? `${g.unitSize}g` : `1${g.unitLabel}`, id, name: g.name, qty: Math.round(a.qty * 100) / 100, buyCount, unitLabel: g.unitLabel, amountText: amountText(g, buyCount), useText: g.section === '과일' ? '' : g.unit === 'g' ? `${fmt(a.qty)}g 사용` : `${fmt(a.qty)}${g.unit} 사용`, days: a.days };
       }),
   })).filter((s) => s.items.length);
-  return { sections, staples: [...staples] };
+  const total = sections.flatMap((s) => s.items).reduce((a, i) => a + i.cost, 0);
+  return { sections, staples: [...staples], total };
 }
 
 export function buildPrepChecklist(plan, byId, sideById, ingredients, shopDay) {

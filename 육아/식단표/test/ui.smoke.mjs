@@ -62,6 +62,23 @@ if (shots) await page.screenshot({ path: `${shots}/prep.png`, fullPage: true });
 await page.click('[data-tab=settings]');
 if (shots) await page.screenshot({ path: `${shots}/settings.png`, fullPage: true });
 
+// 예산
+await page.click('[data-tab=week]');
+assert.match(await page.$eval('#budgetBar', (e) => e.textContent), /예산 100,000원/);
+await page.click('[data-tab=shop]');
+const total0 = await page.$eval('#budgetBar .amt', (e) => e.textContent);
+await page.click('#shopList .pe');
+await page.fill('#shopList .pin', '99999');
+await page.press('#shopList .pin', 'Enter');
+assert.match(await page.$eval('#shopList li', (e) => e.textContent), /내 가격/);
+assert.notEqual(await page.$eval('#budgetBar .amt', (e) => e.textContent), total0, 'total updates after price edit');
+assert.ok(await page.$eval('#budgetBar', (e) => e.classList.contains('over')), 'over budget shown');
+await page.click('[data-tab=settings]');
+await page.fill('#budget', '150000');
+await page.press('#budget', 'Enter');
+await page.click('[data-tab=week]');
+assert.match(await page.$eval('#budgetBar', (e) => e.textContent), /예산 150,000원/);
+
 const saved = await names();
 await page.reload();
 assert.deepEqual(await names(), saved, 'plan persists after reload');

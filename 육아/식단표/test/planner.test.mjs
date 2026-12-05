@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { INGREDIENTS, MENUS, SIDES } from '../src/data.js';
-import { DEFAULT_SETTINGS, BATCH, mulberry32, eligibleMenus, violations, sideViolations, score, generatePlan, rerollDay, rerollSides } from '../src/planner.js';
+import { DEFAULT_SETTINGS, BATCH, costOf, mulberry32, eligibleMenus, violations, sideViolations, score, generatePlan, rerollDay, rerollSides } from '../src/planner.js';
 
 const byId = Object.fromEntries(MENUS.map((m) => [m.id, m]));
 const sideById = Object.fromEntries(SIDES.map((x) => [x.id, x]));
@@ -9,7 +9,7 @@ const ctx = (over = {}, seed = 1) => ({ menus: MENUS, sides: SIDES, ingredients:
 const has = (id, ing) => byId[id].items.some((i) => i.id === ing);
 
 test('defaults', () => {
-  assert.deepEqual(DEFAULT_SETTINGS, { shopDay: 6, exclude: ['carrot'], bloodSugar: true, fish: true, fruit: true, sideCount: 2 });
+  assert.deepEqual(DEFAULT_SETTINGS, { shopDay: 6, exclude: ['carrot'], bloodSugar: true, fish: true, fruit: true, sideCount: 2, budget: 100000 });
   assert.deepEqual(BATCH, { A: [0, 1, 2, 3], B: [4, 5, 6] });
 });
 test('same seed gives same plan', () => {
@@ -137,4 +137,33 @@ test('rerollDay keeps sides; rerollSides B keeps days and A', () => {
   const q = rerollSides(p, 'B', c);
   assert.deepEqual(q.days, p.days); assert.deepEqual(q.sides.A, p.sides.A); assert.notDeepEqual(q.sides.B, p.sides.B);
   assert.deepEqual(q.freeze, p.freeze);
+});
+
+test('costOf sums ceil(qty/unitSize) x price, plus fruit when enabled; overrides win', () => {
+  const p = { days: ['pork_jeyuk', 'pork_jeyuk', 'pork_jeyuk', 'pork_jeyuk', 'pork_jeyuk', 'pork_jeyuk', 'pork_jeyuk'], sides: { A: [], B: [] } };
+  const base = costOf(p, byId, sideById, INGREDIENTS, {}, false);
+  // pork 400g x7 = 2800g -> 28 x price(100g)
+  const withPork = costOf(p, byId, sideById, INGREDIENTS, { pork_shoulder: INGREDIENTS.pork_shoulder.price + 100 }, false);
+  assert.equal(withPork - base, 28 * 100);
+  const fruit = costOf(p, byId, sideById, INGREDIENTS, {}, true) - base;
+  assert.equal(fruit, 6 * INGREDIENTS.kiwi.price + 3 * INGREDIENTS.apple.price + 1 * INGREDIENTS.pear.price);
+});
+test('plans stay within 100,000 budget and report cost', () => {
+  for (let s = 1; s <= 10; s++) {
+    const p = generatePlan(ctx({}, s));
+    assert.equal(p.cost, costOf(p, byId, sideById, INGREDIENTS, {}, true));
+    assert.ok(p.cost <= 100000, `seed ${s} cost ${p.cost}`);
+    assert.equal(p.overBudget, false);
+  }
+});
+test('impossible budget still returns the cheapest-ish plan flagged overBudget', () => {
+  const free = generatePlan(ctx({ budget: 10000000 }, 4));
+  const tight = generatePlan(ctx({ budget: 10000 }, 4));
+  assert.equal(tight.overBudget, true);
+  assert.ok(tight.cost < free.cost, `${tight.cost} < ${free.cost}`);
+});
+test('user prices change the plan cost', () => {
+  const c = { ...ctx({}, 2), prices: Object.fromEntries(Object.keys(INGREDIENTS).map((k) => [k, 1])) };
+  const p = generatePlan(c);
+  assert.ok(p.cost < 1000);
 });
