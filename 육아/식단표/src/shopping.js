@@ -32,7 +32,7 @@ export function buildShoppingList(plan, byId, ingredients, { fruit }) {
       .map(([id, a]) => {
         const g = ingredients[id];
         const buyCount = Math.ceil(a.qty / g.unitSize - 1e-9);
-        return { id, name: g.name, qty: Math.round(a.qty * 100) / 100, buyCount, unitLabel: g.unitLabel, amountText: amountText(g, buyCount), useText: g.unit === 'g' ? `${fmt(a.qty)}g 사용` : `${fmt(a.qty)}${g.unit} 사용`, days: a.days };
+        return { id, name: g.name, qty: Math.round(a.qty * 100) / 100, buyCount, unitLabel: g.unitLabel, amountText: amountText(g, buyCount), useText: g.section === '과일' ? '' : g.unit === 'g' ? `${fmt(a.qty)}g 사용` : `${fmt(a.qty)}${g.unit} 사용`, days: a.days };
       }),
   })).filter((s) => s.items.length);
   return { sections, staples: [...staples] };

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>주간 저녁 식단표</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 다정하고 실용적인 부엌 메모. 군더더기 없이 오늘 할 일만.
+   IDEA: 냉장고 문에 붙여 두는 일주일 저녁 카드. 요일이 크게 걸리고 메뉴가 옆에 적힌다.
+   PICTURE: 일주일 목록 자체가 그림. 요일 글자를 크게 내걸고 섬유·냉동 표시를 작은 꼬리표로.
+   COLOUR/TYPE: 시금치 녹색 띠(주), 단호박 주황(보조), 토마토 빨강(주의). IBM Plex Sans KR 제목 + Noto Sans KR 본문.
+   LAYOUT: 한 줄 기둥(최대 640px), 상단 녹색 띠에 제목과 '새 식단 짜기', 하단 고정 탭 4개. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f1a15);--ink:light-dark(#17261f,#e6efe9);--muted:light-dark(#55665d,#9db3a6);
+  --line:light-dark(#dfe7e1,#25382e);--card:light-dark(#f3f7f3,#15241d);
+  --band:light-dark(#1d5a3d,#123a28);--green:light-dark(#1d6a45,#7fcf9f);
+  --squash:light-dark(#b9650f,#f0a754);--squash-soft:light-dark(#fdf0df,#3a2a14);
+  --tomato:light-dark(#c13a22,#ff8a72);--tomato-soft:light-dark(#fde8e3,#3d1f19);
+  --leaf-soft:light-dark(#e2f2e8,#183526);
+  --fd:"IBM Plex Sans KR","Noto Sans KR",system-ui,sans-serif;--fb:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --tab:64px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--fb);overflow-x:clip;
+  padding-bottom:calc(var(--tab) + env(safe-area-inset-bottom,0px) + 16px)}
+.col{max-width:640px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px))}
+header.top{background:var(--band);color:#fff;padding-top:env(safe-area-inset-top,0px)}
+header.top .col{padding-block:22px 20px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+h1{font:700 32px/1.1 var(--fd);margin:0;text-wrap:balance}
+.sub{margin:6px 0 0;font-size:14px;color:#d6eadf}
+button{font:inherit;cursor:pointer;border-radius:12px;min-height:44px;padding:0 16px}
+button:focus-visible,input:focus-visible,select:focus-visible,label:focus-within{outline:2px solid var(--squash);outline-offset:2px}
+#regen{background:#ffd9a6;color:#3a2405;border:0;font-weight:700}
+#msg{margin:12px 0 0;padding:10px 14px;border-radius:12px;background:var(--tomato-soft);color:var(--tomato);font-size:15px}
+#msg:empty{display:none}
+section{display:none;padding-block:16px 8px}section.on{display:block}
+h2{font:700 22px/1.3 var(--fd);margin:4px 0 10px}
+h3{font:600 17px/1.3 var(--fd);margin:20px 0 8px;color:var(--green)}
+.note{font-size:14px;color:var(--muted);margin:6px 0}
+ol#days{list-style:none;margin:0;padding:0}
+.day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.dl{text-align:center;padding-top:2px}
+.dl b{display:block;font:700 34px/1 var(--fd);color:var(--green)}
+.dl span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.day.locked .dl b{color:var(--squash)}
+.menu{font:600 18px/1.35 var(--fd);margin:0}
+.meta{margin:4px 0 0;font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.tag{font-size:13px;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.tag.fiber{background:var(--leaf-soft);color:var(--green)}
+.tag.frz{background:var(--squash-soft);color:var(--squash)}
+.tip{margin:6px 0 0;font-size:15px}
+.act{display:flex;gap:8px;margin-top:10px}
+.act button{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:15px}
+.act .lock[aria-pressed=true]{background:var(--squash-soft);color:var(--squash);border-color:var(--squash);font-weight:700}
+.act button:disabled{opacity:.45;cursor:default}
+.box{background:var(--card);border-radius:14px;padding:12px 14px;margin:16px 0}
+.box p{margin:4px 0;font-size:15px}
+ul.chk{list-style:none;margin:0;padding:0}
+ul.chk li{border-bottom:1px solid var(--line)}
+ul.chk label{display:flex;gap:12px;align-items:flex-start;padding:10px 2px;min-height:44px;cursor:pointer}
+ul.chk input{width:22px;height:22px;margin-top:2px;flex:none;accent-color:var(--green)}
+ul.chk .nm{flex:1}
+ul.chk .amt{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+ul.chk .use{display:block;font-size:13px;color:var(--muted)}
+ul.chk input:checked~.nm{color:var(--muted);text-decoration:line-through}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn2{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;max-width:100%}
+.field{padding:14px 0;border-bottom:1px solid var(--line)}
+.field>b{display:block;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--tomato-soft);color:var(--tomato);border-radius:999px;padding:0 4px 0 12px;font-size:15px;min-height:36px}
+.chip button{min-height:36px;padding:0 10px;background:none;border:0;color:inherit;font-weight:700}
+.chip.fixed{padding-right:12px}
+.sw{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.sw input{width:22px;height:22px;margin-top:3px;flex:none;accent-color:var(--green)}
+.sw small{display:block;color:var(--muted);font-size:14px}
+nav.tabs{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav.tabs .col{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-block:8px}
+nav.tabs button{background:none;border:0;color:var(--muted);font-weight:500;font-size:15px;padding:0 4px}
+nav.tabs button[aria-selected=true]{background:var(--leaf-soft);color:var(--green);font-weight:700}
+@media (prefers-reduced-motion:no-preference){.day.new{animation:pop .35s ease-out}@keyframes pop{from{background:var(--squash-soft)}to{background:transparent}}}
+</style>
+</head>
+<body>
+<header class="top"><div class="col">
+  <div><h1>이번 주 저녁</h1><p class="sub" id="sub">2인분 · 임신 중 식품안전 기준</p></div>
+  <button id="regen" type="button">새 식단 짜기</button>
+</div></header>
+<main class="col">
+  <p id="msg" role="status"></p>
+
+  <section id="week" class="on" aria-label="이번 주 식단">
+    <ol id="days"></ol>
+    <div class="box">
+      <p><b>섬유</b> 표시는 식이섬유가 많은 재료(잡곡 말고)가 들어간 메뉴예요. 물을 충분히 드세요. 철분제를 드시면서 변비가 심하면 진료 때 상의하세요.</p>
+      <p class="note">일반적인 식단 원칙이며 진료 시 받은 안내가 우선합니다. 밥은 잡곡밥 기준이에요.</p>
+    </div>
+  </section>
+
+  <section id="shop" aria-label="장보기">
+    <div class="row" style="justify-content:space-between"><h2 id="shopTitle">장보기</h2><button class="btn2" id="copy" type="button">목록 복사</button></div>
+    <p class="note">7일치 2인분을 합쳐 사는 단위로 올림했어요. 괄호 안은 쓰는 요일이에요.</p>
+    <div id="shopList"></div>
+    <div class="box"><p><b>집에 있는지 확인</b></p><p id="staples"></p></div>
+  </section>
+
+  <section id="prep" aria-label="주말 준비">
+    <h2>장 본 날 할 일</h2>
+    <p class="note">냉장 1~3일이 지나는 고기·생선·잎채소는 장 본 날 바로 소분해 냉동해 두세요(미국 농무부 보관 기준).</p>
+    <ul class="chk" id="prepList"></ul>
+  </section>
+
+  <section id="settings" aria-label="설정">
+    <h2>설정</h2>
+    <div class="field"><b>장 보는 날</b>
+      <select id="shopDay" aria-label="장 보는 날"></select>
+      <p class="note">이 요일 저녁부터 7일치를 짜요.</p></div>
+    <div class="field"><b>빼고 싶은 재료</b>
+      <div class="chips" id="chips"></div>
+      <div class="row"><select id="exSel" aria-label="뺄 재료 고르기"></select><button class="btn2" id="exAdd" type="button">추가</button></div>
+      <p class="note">재료를 바꾸면 '새 식단 짜기'를 눌러 주세요.</p></div>
+    <div class="field"><label class="sw"><input type="checkbox" id="bloodSugar"><span>혈당 신경 쓰기<small>감자·단호박·당면 같은 전분 반찬 주 2회, 단 양념 주 1회까지</small></span></label></div>
+    <div class="field"><label class="sw"><input type="checkbox" id="fish"><span>생선 포함<small>익힌 고등어·연어·동태만, 주 1회까지</small></span></label></div>
+    <div class="field"><label class="sw"><input type="checkbox" id="fruit"><span>후식 과일 장보기에 넣기<small>키위·사과·배</small></span></label></div>
+  </section>
+</main>
+<nav class="tabs" aria-label="화면"><div class="col" role="tablist">
+  <button type="button" role="tab" data-tab="week">이번 주</button>
+  <button type="button" role="tab" data-tab="shop">장보기</button>
+  <button type="button" role="tab" data-tab="prep">주말 준비</button>
+  <button type="button" role="tab" data-tab="settings">설정</button>
+</div></nav>
+<script>
+{
+/*__MODULES__*/
+
+const KEY = 'dinnerPlanner.v1';
+const byId = Object.fromEntries(MENUS.map((m) => [m.id, m]));
+const PROTEIN = { pork: '돼지', beef: '소', chicken: '닭', duck: '훈제오리', tofu: '두부', egg: '계란', fish: '생선' };
+const DAYN = ['일', '월', '화', '수', '목', '금', '토'];
+const NAME = (id) => (INGREDIENTS[id] ? INGREDIENTS[id].name : id === 'carrot' ? '당근' : id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const $ = (s) => document.querySelector(s);
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+
+function nextShopDate(shopDay) {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  while (d.getDay() !== shopDay) d.setDate(d.getDate() + 1);
+  return ymd(d);
+}
+function newRng() { return mulberry32((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0); }
+function ctx() { return { menus: MENUS, ingredients: INGREDIENTS, settings: S.settings, rng: newRng() }; }
+
+function valid(s) {
+  return s && s.v === 1 && s.settings && Array.isArray(s.settings.exclude) && s.plan && Array.isArray(s.plan.days)
+    && s.plan.days.length === 7 && s.plan.days.every((d) => byId[d]) && Array.isArray(s.plan.freeze)
+    && Array.isArray(s.locked) && s.locked.length === 7 && typeof s.plan.start === 'string';
+}
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (valid(s)) { s.settings = { ...DEFAULT_SETTINGS, ...s.settings }; s.checks ||= {}; return s; } } catch (e) { /* 깨진 저장값은 새로 시작 */ }
+  return null;
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 불가 환경 */ } }
+
+let S = load();
+let fresh = new Set();
+function regenerate() {
+  const p = generatePlan({ ...ctx(), locked: S.locked });
+  if (!p) { say('조건을 만족하는 식단을 못 찾았어요. 빼는 재료나 고정한 날을 줄여 보세요.'); return false; }
+  S.plan = { ...p, start: nextShopDate(S.settings.shopDay) };
+  S.checks = {};
+  fresh = new Set(p.days.map((_, i) => i).filter((i) => !S.locked[i]));
+  say('');
+  return true;
+}
+if (!S) {
+  S = { v: 1, settings: { ...DEFAULT_SETTINGS, exclude: [...DEFAULT_SETTINGS.exclude] }, plan: { days: [], freeze: [], start: '' }, locked: Array(7).fill(null), checks: {}, tab: 'week' };
+  S.plan.days = Array(7).fill(MENUS[0].id); // regenerate가 바로 채움
+  regenerate();
+  save();
+}
+function say(t) { $('#msg').textContent = t; }
+
+function dateOf(i) { const d = parseYmd(S.plan.start); d.setDate(d.getDate() + i); return d; }
+function renderWeek() {
+  const sd = parseYmd(S.plan.start);
+  $('#sub').textContent = `2인분 · ${sd.getMonth() + 1}/${sd.getDate()}(${DAYN[sd.getDay()]}) 장 보는 날부터 7일`;
+  $('#days').innerHTML = S.plan.days.map((id, i) => {
+    const m = byId[id]; const d = dateOf(i); const locked = !!S.locked[i];
+    const fiber = m.items.some((it) => it.id !== 'rice_mixed' && INGREDIENTS[it.id].fiber);
+    const frz = S.plan.freeze.some((f) => f.day === i);
+    return `<li class="day${locked ? ' locked' : ''}${fresh.has(i) ? ' new' : ''}">
+      <div class="dl"><b>${DAYN[d.getDay()]}</b><span>${d.getMonth() + 1}/${d.getDate()}</span></div>
+      <div><p class="menu">${esc(m.name)}</p>
+      <p class="meta"><span>${PROTEIN[m.protein]} · ${m.minutes}분</span>${fiber ? '<span class="tag fiber">섬유</span>' : ''}${frz ? '<span class="tag frz">냉동해 둔 재료</span>' : ''}</p>
+      <p class="tip">${esc(m.tip)}</p>
+      <div class="act"><button type="button" class="lock" data-i="${i}" aria-pressed="${locked}">${locked ? '고정됨' : '고정'}</button>
+      <button type="button" class="reroll" data-i="${i}" ${locked ? 'disabled' : ''}>이 날만 다시</button></div></div></li>`;
+  }).join('');
+  fresh = new Set();
+}
+function dayList(days) { return days.map((i) => DAYN[dateOf(i).getDay()]).join('·'); }
+function shopping() { return buildShoppingList(S.plan, byId, INGREDIENTS, { fruit: S.settings.fruit }); }
+function renderShop() {
+  const l = shopping();
+  const n = l.sections.reduce((a, s) => a + s.items.length, 0);
+  $('#shopTitle').textContent = `장보기 ${n}가지`;
+  $('#shopList').innerHTML = l.sections.map((s) => `<h3>${esc(s.section)}</h3><ul class="chk">${s.items.map((it) => {
+    const k = 'shop:' + it.id;
+    return `<li><label><input type="checkbox" data-k="${k}" ${S.checks[k] ? 'checked' : ''}><span class="nm">${esc(it.name)}<span class="use">${it.days.length ? '(' + dayList(it.days) + ') ' : ''}${esc(it.useText)}</span></span><span class="amt">${esc(it.amountText)}</span></label></li>`;
+  }).join('')}</ul>`).join('');
+  $('#staples').textContent = l.staples.join(', ');
+}
+function renderPrep() {
+  const c = buildPrepChecklist(S.plan, byId, INGREDIENTS, S.settings.shopDay);
+  $('#prepList').innerHTML = c.map((x) => `<li><label><input type="checkbox" data-k="${esc(x.id)}" ${S.checks[x.id] ? 'checked' : ''}><span class="nm">${esc(x.text)}</span></label></li>`).join('');
+}
+function renderSettings() {
+  $('#shopDay').innerHTML = DAYN.map((n, i) => `<option value="${i}" ${i === S.settings.shopDay ? 'selected' : ''}>${n}요일</option>`).join('');
+  $('#chips').innerHTML = S.settings.exclude.map((id) => id === 'carrot'
+    ? '<span class="chip fixed">당근 (항상 제외)</span>'
+    : `<span class="chip">${esc(NAME(id))}<button type="button" data-rm="${esc(id)}" aria-label="${esc(NAME(id))} 다시 넣기">×</button></span>`).join('');
+  const opts = Object.entries(INGREDIENTS).filter(([id, g]) => !g.staple && g.section !== '과일' && !S.settings.exclude.includes(id))
+    .sort((a, b) => a[1].name.localeCompare(b[1].name, 'ko'));
+  $('#exSel').innerHTML = opts.map(([id, g]) => `<option value="${id}">${esc(g.name)}</option>`).join('');
+  for (const k of ['bloodSugar', 'fish', 'fruit']) $('#' + k).checked = !!S.settings[k];
+}
+function setTab(t) {
+  S.tab = t;
+  document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === t));
+  document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+}
+function renderAll() { renderWeek(); renderShop(); renderPrep(); renderSettings(); setTab(S.tab || 'week'); }
+
+$('#regen').addEventListener('click', () => { if (regenerate()) { save(); renderAll(); } });
+$('#days').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = Number(b.dataset.i);
+  if (b.classList.contains('lock')) { S.locked[i] = S.locked[i] ? null : S.plan.days[i]; }
+  else if (b.classList.contains('reroll')) {
+    const p = rerollDay(S.plan, i, ctx());
+    if (!p) { say('이 날에 넣을 다른 메뉴를 못 찾았어요.'); return; }
+    S.plan = { ...p, start: S.plan.start }; fresh = new Set([i]); say('');
+    renderShop(); renderPrep();
+  }
+  save(); renderWeek();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset && t.dataset.k) { S.checks[t.dataset.k] = t.checked; save(); return; }
+  if (t.id === 'shopDay') { S.settings.shopDay = Number(t.value); S.plan.start = nextShopDate(S.settings.shopDay); }
+  else if (['bloodSugar', 'fish', 'fruit'].includes(t.id)) { S.settings[t.id] = t.checked; if (t.id !== 'fruit') say("설정이 바뀌었어요. '새 식단 짜기'를 누르면 반영돼요."); }
+  else return;
+  save(); renderAll();
+});
+$('#exAdd').addEventListener('click', () => {
+  const id = $('#exSel').value; if (!id) return;
+  S.settings.exclude.push(id); save(); renderSettings(); say("빼는 재료가 바뀌었어요. '새 식단 짜기'를 누르면 반영돼요.");
+});
+$('#chips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  S.settings.exclude = S.settings.exclude.filter((x) => x !== b.dataset.rm); save(); renderSettings();
+});
+document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { setTab(b.dataset.tab); save(); window.scrollTo(0, 0); }));
+$('#copy').addEventListener('click', async () => {
+  const l = shopping();
+  const txt = l.sections.map((s) => `[${s.section}]\n` + s.items.map((it) => `- ${it.name} ${it.amountText}`).join('\n')).join('\n') + `\n[확인] ${l.staples.join(', ')}`;
+  try { await navigator.clipboard.writeText(txt); $('#copy').textContent = '복사했어요'; setTimeout(() => { $('#copy').textContent = '목록 복사'; }, 1500); }
+  catch (e) { say('이 화면에서는 복사가 막혀 있어요. 목록을 길게 눌러 직접 복사해 주세요.'); }
+});
+renderAll();
+}
+</script>
+</body>
+</html>

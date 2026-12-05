@@ -48,3 +48,6 @@ test('prep checklist: freeze items first, grouped per ingredient with day labels
 test('dayLabel', () => {
   assert.equal(dayLabel(6, 0), '토'); assert.equal(dayLabel(6, 1), '일'); assert.equal(dayLabel(0, 6), '토');
 });
+test('fruit rows have no "사용" text', () => {
+  assert.equal(find(buildShoppingList(plan, byId, INGREDIENTS, { fruit: true }), 'kiwi').useText, '');
+});
