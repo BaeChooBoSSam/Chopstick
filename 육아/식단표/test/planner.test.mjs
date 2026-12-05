@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INGREDIENTS, MENUS } from '../src/data.js';
-import { DEFAULT_SETTINGS, mulberry32, eligibleMenus, violations, score, generatePlan, rerollDay } from '../src/planner.js';
+import { INGREDIENTS, MENUS, SIDES } from '../src/data.js';
+import { DEFAULT_SETTINGS, BATCH, mulberry32, eligibleMenus, violations, sideViolations, score, generatePlan, rerollDay, rerollSides } from '../src/planner.js';
 
 const byId = Object.fromEntries(MENUS.map((m) => [m.id, m]));
-const ctx = (over = {}, seed = 1) => ({ menus: MENUS, ingredients: INGREDIENTS, settings: { ...DEFAULT_SETTINGS, ...over }, rng: mulberry32(seed) });
+const sideById = Object.fromEntries(SIDES.map((x) => [x.id, x]));
+const ctx = (over = {}, seed = 1) => ({ menus: MENUS, sides: SIDES, ingredients: INGREDIENTS, settings: { ...DEFAULT_SETTINGS, ...over }, rng: mulberry32(seed) });
 const has = (id, ing) => byId[id].items.some((i) => i.id === ing);
 
 test('defaults', () => {
-  assert.deepEqual(DEFAULT_SETTINGS, { shopDay: 6, exclude: ['carrot'], bloodSugar: true, fish: true, fruit: true });
+  assert.deepEqual(DEFAULT_SETTINGS, { shopDay: 6, exclude: ['carrot'], bloodSugar: true, fish: true, fruit: true, sideCount: 2 });
+  assert.deepEqual(BATCH, { A: [0, 1, 2, 3], B: [4, 5, 6] });
 });
 test('same seed gives same plan', () => {
   assert.deepEqual(generatePlan(ctx({}, 7)), generatePlan(ctx({}, 7)));
@@ -22,7 +24,7 @@ test('20 seeds: valid, 7 distinct menus', () => {
   }
 });
 test('violations catches consecutive protein, duck>1, starch>2', () => {
-  const v = violations(['pork_jeyuk', 'pork_mapo', 'duck_cabbage', 'duck_chives', 'chicken_braise', 'chicken_galbi', 'egg_broccoli'], byId, DEFAULT_SETTINGS);
+  const v = violations(['pork_jeyuk', 'pork_mapo', 'duck_cabbage', 'duck_chives', 'chicken_braise', 'chicken_galbi', 'fish_salmon'], byId, DEFAULT_SETTINGS);
   assert.ok(v.some((x) => x.includes('연속')));
   assert.ok(v.some((x) => x.includes('훈제오리')));
   assert.ok(v.some((x) => x.includes('전분')));
@@ -57,12 +59,13 @@ test('perishables of early menus on day>=3 are in freeze; none before', () => {
 test('generated score beats average of random valid plans', () => {
   const rng = mulberry32(99); const pool = eligibleMenus(MENUS, INGREDIENTS, DEFAULT_SETTINGS);
   const scores = [];
+  const ref = generatePlan(ctx({}, 1)).sides;
   while (scores.length < 50) {
     const pick = [...pool].sort(() => rng() - 0.5).slice(0, 7).map((m) => m.id);
-    if (violations(pick, byId, DEFAULT_SETTINGS).length === 0) scores.push(score(pick, byId, INGREDIENTS));
+    if (violations(pick, byId, DEFAULT_SETTINGS).length === 0) scores.push(score({ days: pick, sides: ref }, byId, sideById, INGREDIENTS));
   }
   const avg = scores.reduce((a, b) => a + b) / scores.length;
-  for (let s = 1; s <= 5; s++) assert.ok(score(generatePlan(ctx({}, s)).days, byId, INGREDIENTS) > avg);
+  for (let s = 1; s <= 5; s++) assert.ok(score(generatePlan(ctx({}, s)), byId, sideById, INGREDIENTS) > avg);
 });
 test('impossible settings → null', () => {
   const all = Object.keys(INGREDIENTS).filter((k) => !INGREDIENTS[k].staple);
@@ -92,4 +95,46 @@ test('meat (pork/beef/chicken/duck) is not penalized: avg >= 3 meat days over 20
 });
 test('seaweed (미역) menus <= 2 per week', () => {
   for (let s = 1; s <= 20; s++) assert.ok(generatePlan(ctx({}, s)).days.filter((d) => has(d, 'seaweed')).length <= 2, `seed ${s}`);
+});
+
+const sideOf = (p, day) => (BATCH.A.includes(day) ? p.sides.A : p.sides.B);
+test('sideCount 1 and 2 give that many sides per batch; B all freezable; A and B disjoint', () => {
+  for (const n of [1, 2]) for (let s = 1; s <= 10; s++) {
+    const p = generatePlan(ctx({ sideCount: n }, s));
+    assert.equal(p.sides.A.length, n); assert.equal(p.sides.B.length, n);
+    assert.ok(p.sides.B.every((id) => sideById[id].freezable));
+    assert.ok(p.sides.A.every((id) => !p.sides.B.includes(id)));
+    assert.deepEqual(sideViolations(p.sides, sideById, { ...DEFAULT_SETTINGS, sideCount: n }), []);
+  }
+});
+test('bloodSugar: no starch sides, <=1 sweet side per batch', () => {
+  for (let s = 1; s <= 10; s++) {
+    const p = generatePlan(ctx({}, s));
+    for (const b of ['A', 'B']) {
+      assert.ok(p.sides[b].every((id) => !sideById[id].tags.includes('starch')));
+      assert.ok(p.sides[b].filter((id) => sideById[id].tags.includes('sweet')).length <= 1);
+    }
+  }
+});
+test('every day has a fiber ingredient (main or its sides)', () => {
+  for (const n of [1, 2]) for (let s = 1; s <= 10; s++) {
+    const p = generatePlan(ctx({ sideCount: n }, s));
+    p.days.forEach((id, d) => {
+      const f = byId[id].items.some((i) => i.id !== 'rice_mixed' && INGREDIENTS[i.id].fiber) || sideOf(p, d).some((x) => sideById[x].fiber);
+      assert.ok(f, `seed ${s} day ${d}`);
+    });
+  }
+});
+test('excluded ingredient never appears in sides', () => {
+  for (let s = 1; s <= 5; s++) {
+    const p = generatePlan(ctx({ exclude: ['carrot', 'burdock', 'mushroom_oyster'] }, s));
+    for (const id of [...p.sides.A, ...p.sides.B]) assert.ok(!sideById[id].items.some((i) => ['burdock', 'mushroom_oyster'].includes(i.id)));
+  }
+});
+test('rerollDay keeps sides; rerollSides B keeps days and A', () => {
+  const c = ctx({}, 8); const p = generatePlan(c);
+  assert.deepEqual(rerollDay(p, 2, c).sides, p.sides);
+  const q = rerollSides(p, 'B', c);
+  assert.deepEqual(q.days, p.days); assert.deepEqual(q.sides.A, p.sides.A); assert.notDeepEqual(q.sides.B, p.sides.B);
+  assert.deepEqual(q.freeze, p.freeze);
 });

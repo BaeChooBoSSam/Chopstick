@@ -1,5 +1,6 @@
 // 장보기 목록과 주말 준비 체크리스트
 import { FRUITS, FRUIT_QTY } from './data.js';
+import { BATCH } from './planner.js';
 
 export const SECTION_ORDER = ['채소', '정육', '수산', '냉장·두부·계란', '곡물·건어물', '과일'];
 const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
@@ -12,18 +13,21 @@ function amountText(g, buyCount) {
   return g.unit === 'g' ? `${buyCount * g.unitSize}g` : `${buyCount}${g.unitLabel}`;
 }
 
-export function buildShoppingList(plan, byId, ingredients, { fruit }) {
+export function buildShoppingList(plan, byId, sideById, ingredients, { fruit }) {
   const acc = {};
   const staples = new Set();
-  plan.days.forEach((mid, day) => {
-    for (const it of byId[mid].items) {
+  const add = (items, k, days) => {
+    for (const it of items) {
       const g = ingredients[it.id];
       if (g.staple) { staples.add(g.name); continue; }
       const a = (acc[it.id] ||= { qty: 0, days: [] });
-      a.qty += it.qty;
-      if (!a.days.includes(day)) a.days.push(day);
+      a.qty += it.qty * k;
+      for (const d of days) if (!a.days.includes(d)) a.days.push(d);
     }
-  });
+  };
+  plan.days.forEach((mid, day) => add(byId[mid].items, 1, [day]));
+  for (const b of ['A', 'B']) for (const sid of plan.sides[b]) add(sideById[sid].items, BATCH[b].length, BATCH[b]);
+  for (const a of Object.values(acc)) a.days.sort((x, y) => x - y);
   if (fruit) for (const f of FRUITS) acc[f] = { qty: FRUIT_QTY[f], days: [] };
   const sections = SECTION_ORDER.map((section) => ({
     section,
@@ -38,8 +42,12 @@ export function buildShoppingList(plan, byId, ingredients, { fruit }) {
   return { sections, staples: [...staples] };
 }
 
-export function buildPrepChecklist(plan, byId, ingredients, shopDay) {
+export function buildPrepChecklist(plan, byId, sideById, ingredients, shopDay) {
   const out = [];
+  const lastA = BATCH.A[BATCH.A.length - 1];
+  const range = (days) => `${dayLabel(shopDay, days[0])}~${dayLabel(shopDay, days[days.length - 1])}`;
+  for (const sid of plan.sides.A) out.push({ id: `side:A:${sid}`, text: `${sideById[sid].name} 만들기 → 냉장(${range(BATCH.A)}) · ${sideById[sid].tip}` });
+  for (const sid of plan.sides.B) out.push({ id: `side:B:${sid}`, text: `${sideById[sid].name} 만들기 → 식혀서 1회분씩 냉동, ${dayLabel(shopDay, lastA)}요일 밤 냉장 해동(${range(BATCH.B)}) · ${sideById[sid].tip}` });
   const fz = {};
   for (const f of plan.freeze) (fz[f.ingredientId] ||= []).push(f.day);
   for (const [id, days] of Object.entries(fz)) {
@@ -47,7 +55,8 @@ export function buildPrepChecklist(plan, byId, ingredients, shopDay) {
     const labels = [...new Set(days)].sort((a, b) => a - b).map((d) => `${dayLabel(shopDay, d)}요일분`).join(' · ');
     out.push({ id: `freeze:${id}`, text: `${g.name}: ${labels} — ${g.freezeTip}` });
   }
-  const used = new Set(plan.days.flatMap((mid) => byId[mid].items.map((i) => i.id)));
+  const used = new Set([...plan.days.flatMap((mid) => byId[mid].items.map((i) => i.id)),
+    ...[...plan.sides.A, ...plan.sides.B].flatMap((sid) => sideById[sid].items.map((i) => i.id))]);
   for (const id of used) {
     const g = ingredients[id];
     if (g.prep && !g.staple) out.push({ id: `prep:${id}`, text: `${g.name}: ${g.prep}` });
